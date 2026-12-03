@@ -550,6 +550,23 @@ static bool isMountedEntry(int idx)
     return sMounted && !sMountedSd && idx >= 0 && idx < sEntryCount && !strcasecmp(sEntries[idx].name, sMountedName);
 }
 
+/// Only the format (a few sectors at the start of the file), not the layout.
+static void detectEntryFormat(Entry& e)
+{
+    if (e.infoValid)
+        return;
+    if (e.isCue)
+        cueFormat(e);
+    else
+    {
+        char path[NAME_LEN + 16];
+        entryPath(path, sizeof(path), e.name);
+        imageInfo_detect(path, e.size > 0xFFFFFFFFull ? 0xFFFFFFFFu : (u32)e.size, e.format);
+    }
+    e.infoValid = true;
+    watchdogKick();
+}
+
 static void analyzeEntry(Entry& e)
 {
     char path[NAME_LEN + 16];
@@ -2054,9 +2071,13 @@ bool webBridge_image(int index, WebImageInfo& out)
     if (index < 0 || index >= sEntryCount || sMountedSd)
         return false;
     Entry& e = sEntries[index];
+    out.mounted = isMountedEntry(index);
+    // the list shows each image's format, so read it now if the DS hasn't
+    // yet (never while the image is mounted)
+    if (!out.mounted)
+        detectEntryFormat(e);
     out.name = e.name;
     out.size = e.size;
-    out.mounted = isMountedEntry(index);
     out.isCue = e.isCue;
     out.isDisc = e.isCue || (e.infoValid && e.format.isIso);
     out.kind = e.infoValid ? e.format.name : "";
