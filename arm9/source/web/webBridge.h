@@ -14,6 +14,22 @@ struct WebImageInfo
     bool isDisc;        ///< mounts as a CD/DVD drive by default
 };
 
+/// The same details the DS shows on its top screen for the selected image.
+struct WebImageDetail
+{
+    const char* name;
+    u64 size;
+    u32 sectors;
+    u32 trailingBytes;  ///< bytes past the last whole 512-byte sector (ignored)
+    const char* format; ///< e.g. "FATX (Xbox)", "ISO 9660"
+    const char* detail; ///< second format line, may be ""
+    const char* label;  ///< volume label, may be ""
+    char layout[48];    ///< "contiguous", "3 pieces on SD", or the problem
+    int layoutState;    ///< 0 ok, 1 note, 2 can't mount
+    char hint[48];      ///< how A mounts it, e.g. "Mounts as a DVD drive"
+    bool mounted;
+};
+
 struct WebStatus
 {
     bool mounted;
@@ -39,6 +55,9 @@ enum class WebMountMode
 };
 
 int webBridge_imageCount();
+/// Reads the image (format, label, layout on the SD card) like the DS does when
+/// the cursor rests on it. False if there's no such image.
+bool webBridge_detail(const char* name, WebImageDetail& out);
 bool webBridge_image(int index, WebImageInfo& out);
 void webBridge_status(WebStatus& out);
 

@@ -38,6 +38,7 @@
 #include "assertTrap.h"
 
 #include "version.h"
+#include "cueRepair.h"
 #include "web/webServer.h"
 #include <dswifi9.h>
 #define IMAGE_DIR       "sd:/images"
@@ -221,8 +222,13 @@ static void entryPath(char* out, size_t outSize, const char* name)
     snprintf(out, outSize, IMAGE_DIR "/%s", name);
 }
 
+static u32 sMessageAutoClose;    // frames left before a message closes itself (0 = wait for A/B)
+static u32 sMessageSerial;       // counts showMessage calls
+
 static void showMessage(UiColor color, const char* l1, const char* l2 = "", const char* l3 = "", const char* l4 = "")
 {
+    sMessageAutoClose = 0;
+    sMessageSerial++;
     snprintf(sMsg[0], sizeof(sMsg[0]), "%s", l1);
     snprintf(sMsg[1], sizeof(sMsg[1]), "%s", l2);
     snprintf(sMsg[2], sizeof(sMsg[2]), "%s", l3);
@@ -231,9 +237,17 @@ static void showMessage(UiColor color, const char* l1, const char* l2 = "", cons
     sMode = Mode::Message;
 }
 
+/// Long blocking work (creating, verifying) calls this as it goes: the main
+/// loop isn't stuck, it's busy, so the "Something is stuck" page stays away.
+static void watchdogKick()
+{
+    sLoopCount++;
+}
+
 /// Shows a full-screen "please wait" note immediately (for blocking work).
 static void showBusy(const char* title, const char* line)
 {
+    watchdogKick();
     ui_clear(UI_BOTTOM);
     ui_line(UI_BOTTOM, 10, UI_CYAN, " %s", title);
     ui_line(UI_BOTTOM, 12, UI_WHITE, " %s", line);
@@ -324,18 +338,60 @@ static int findEntryCount(const char* name, int count)
     return -1;
 }
 
+static bool entryExists(const char* name, void* ctx)
+{
+    return findEntryCount(name, *(int*)ctx) >= 0;
+}
+
+/// If the .cue's files were renamed but the names inside it weren't (see
+/// cueRepair.h), rewrite the sheet so it points at them again. Returns true if
+/// it changed the file.
+static bool repairCue(const char* cueName, int count)
+{
+    static char text[CUE_MAX_TEXT + 1];
+    static char fixedText[CUE_MAX_TEXT * 2];
+    char path[NAME_LEN + 16];
+    entryPath(path, sizeof(path), cueName);
+    FILE* f = fopen(path, "rb");
+    if (!f)
+        return false;
+    size_t len = fread(text, 1, CUE_MAX_TEXT, f);
+    bool tooBig = fgetc(f) != EOF;
+    fclose(f);
+    if (tooBig || len == 0)
+        return false;
+    char base[NAME_LEN];
+    snprintf(base, sizeof(base), "%s", cueName);
+    char* dot = strrchr(base, '.');
+    if (dot)
+        *dot = 0;
+    int fixed = 0;
+    int n = cueRepair_fix(text, len, base, entryExists, &count, fixedText, sizeof(fixedText), &fixed);
+    if (n <= 0 || fixed == 0)
+        return false;
+    f = fopen(path, "wb");
+    if (!f)
+        return false;
+    bool ok = fwrite(fixedText, 1, (size_t)n, f) == (size_t)n;
+    ok = fclose(f) == 0 && ok;
+    return ok;
+}
+
 /// A .cue stands for its .bin (and .cdt) files: show only the .cue, sized as
 /// the files together.
 static void hideCueFiles()
 {
     static bool hidden[MAX_ENTRIES];
     memset(hidden, 0, sizeof(hidden));
+    int repaired = 0;
     for (int i = 0; i < sEntryCount; i++)
     {
         Entry& e = sEntries[i];
         if (!cueImage_isCueName(e.name))
             continue;
         e.isCue = true;
+        if (repairCue(e.name, sEntryCount))
+            repaired++;
         if (cueImage_parse(IMAGE_DIR, e.name, sCue) != CueError::None)
             continue;
         u64 total = 0;
@@ -360,6 +416,12 @@ static void hideCueFiles()
         if (!hidden[i])
             sEntries[out++] = sEntries[i];
     sEntryCount = out;
+    if (repaired)
+    {
+        char line[UI_COLS + 1];
+        snprintf(line, sizeof(line), "inside %d .cue file%s, so", repaired, repaired == 1 ? "" : "s");
+        showMessage(UI_GREEN, "Fixed renamed file names", line, "they point at the renamed", ".bin/.cdt files again.");
+    }
 }
 
 static void cueFormat(Entry& e)
@@ -886,6 +948,7 @@ static bool buildNewFileName(char* out, size_t outSize)
 
 static void drawCreateProgress(const char* name, u64 done, u64 total, u32 startFrame)
 {
+    watchdogKick();
     const mount_status_t& s = mountClient_status();
     u32 frames = s.frame - startFrame;
     char doneStr[12], totalStr[12];
@@ -925,6 +988,7 @@ static u32 sQuickStartFrame;
 
 static void quickProgress(const char* stage, u32 done, u32 total)
 {
+    watchdogKick();
     mountClient_poll();
     const mount_status_t& s = mountClient_status();
     u32 pct = total ? (u32)((u64)done * 100 / total) : 100;
@@ -1325,7 +1389,10 @@ static void drawMessage()
     ui_clear(UI_BOTTOM);
     for (int i = 0; i < 4; i++)
         ui_line(UI_BOTTOM, 8 + i, i == 0 ? sMsgColor : UI_WHITE, " %s", sMsg[i]);
-    ui_line(UI_BOTTOM, 21, UI_WHITE, " A: OK");
+    if (sMessageAutoClose)
+        ui_line(UI_BOTTOM, 21, UI_GREY, " Web action. Closing in %lus", (sMessageAutoClose + 59) / 60);
+    else
+        ui_line(UI_BOTTOM, 21, UI_WHITE, " A: OK");
 }
 
 static void drawConfirmUnmount()
@@ -1901,6 +1968,8 @@ static void update(const Buttons& b)
         case Mode::Message:
             if (b.pressed & (BTN_A | BTN_B))
                 sMode = Mode::Browse;
+            else if (sMessageAutoClose && --sMessageAutoClose == 0)
+                sMode = Mode::Browse;
             break;
         case Mode::StartMenu:
             if (b.repeat & BTN_UP)
@@ -1965,7 +2034,12 @@ static void updateWifi()
     if (webApp_running())
     {
         gWifiStep = "webApp_poll (select/accept)";
+        u32 serial = sMessageSerial;
         webApp_poll(now);
+        // a result shown on the DS for something done on the web page: nobody
+        // is at the DS to press A, so it closes itself after 3 seconds
+        if (sMessageSerial != serial && sMode == Mode::Message)
+            sMessageAutoClose = 3 * 60;
     }
     gWifiStep = nullptr;
 }
@@ -1986,6 +2060,51 @@ bool webBridge_image(int index, WebImageInfo& out)
     out.isCue = e.isCue;
     out.isDisc = e.isCue || (e.infoValid && e.format.isIso);
     out.kind = e.infoValid ? e.format.name : "";
+    return true;
+}
+
+bool webBridge_detail(const char* name, WebImageDetail& out)
+{
+    int idx = sMountedSd ? -1 : findEntryCount(name, sEntryCount);
+    if (idx < 0)
+        return false;
+    Entry& e = sEntries[idx];
+    analyzeEntry(e);
+    out.name = e.name;
+    out.size = e.size;
+    out.sectors = (u32)(e.size / MOUNT_SECTOR_SIZE);
+    out.trailingBytes = (u32)(e.size % MOUNT_SECTOR_SIZE);
+    out.format = e.infoValid ? e.format.name : "";
+    out.detail = e.infoValid ? e.format.detail : "";
+    out.label = e.infoValid ? e.format.label : "";
+    out.mounted = isMountedEntry(idx);
+    out.layoutState = 0;
+    if (!e.layoutValid)
+        snprintf(out.layout, sizeof(out.layout), "unknown");
+    else if (e.layoutError != MapError::None)
+    {
+        snprintf(out.layout, sizeof(out.layout), "%s", mapErrorString(e.layoutError));
+        out.layoutState = 2;
+    }
+    else if (e.fragments == 1)
+        snprintf(out.layout, sizeof(out.layout), "contiguous");
+    else if (e.fragments > MOUNT_MAX_EXTENTS)
+    {
+        snprintf(out.layout, sizeof(out.layout), "%lu pieces (too many to mount)", e.fragments);
+        out.layoutState = 2;
+    }
+    else
+    {
+        snprintf(out.layout, sizeof(out.layout), "%lu pieces on the SD card", e.fragments);
+        out.layoutState = 1;
+    }
+    out.hint[0] = 0;
+    if (e.isCue)
+        snprintf(out.hint, sizeof(out.hint), "%s", e.cueOk ? "Mounts as a CD drive" : "Can't mount (see format)");
+    else if (e.infoValid && e.format.isIso)
+        snprintf(out.hint, sizeof(out.hint), "Mounts as a %s drive (or as a disk)", e.size > 360000ull * 2048 ? "DVD" : "CD");
+    else
+        snprintf(out.hint, sizeof(out.hint), "Mounts as a USB disk");
     return true;
 }
 

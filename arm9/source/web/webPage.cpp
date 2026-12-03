@@ -31,8 +31,8 @@ input,select{font:inherit;padding:8px;border-radius:8px;border:1px solid #3a424a
 <main>
 <div id="login" class="card" style="display:none">
   <p>Enter the PIN shown on the DS top screen.</p>
-  <div class="row"><input id="pin" inputmode="numeric" maxlength="4" placeholder="PIN" style="width:7em">
-  <button class="primary" onclick="login()">Sign in</button></div>
+  <form class="row" onsubmit="login();return false"><input id="pin" inputmode="numeric" maxlength="4" placeholder="PIN" style="width:7em" enterkeyhint="go" autocomplete="one-time-code">
+  <button class="primary" type="submit">Sign in</button></form>
 </div>
 <div id="app" style="display:none">
   <div class="card" id="status">Loading...</div>
@@ -97,8 +97,20 @@ function renderImages(list){let h='';const locked=st&&(st.mounted||st.sdShared);
   else{h+='<button class="primary" '+(locked?'disabled':'')+' onclick="mount(\''+n+'\',\'auto\')">'+(e.disc?'Mount as CD/DVD':'Mount')+'</button>';
    h+='<button '+(locked?'disabled':'')+' onclick="mount(\''+n+'\',\'ro\')">Read-only disk</button>';
    if(!e.disc)h+='<button '+(locked?'disabled':'')+' onclick="mount(\''+n+'\',\'cd\')">As CD/DVD</button>';}
-  h+='<button class="danger" '+(locked?'disabled':'')+' onclick="del(\''+n+'\')">Delete</button></div></div>';}
+  h+='<button class="danger" '+(locked?'disabled':'')+' onclick="del(\''+n+'\')">Delete</button>';
+  h+='<button onclick="info(this,\''+n+'\')">Details</button></div><div class="details dim" style="display:none"></div></div>';}
  $('images').innerHTML=h;}
+async function info(btn,name){const box=btn.parentNode.nextSibling;
+ if(box.style.display!=='none'){box.style.display='none';return;}
+ box.style.display='';box.textContent='Reading the image...';
+ try{const d=await get('/api/info?name='+encodeURIComponent(name));if(!d.ok){box.textContent=d.msg||'Not found';return;}
+  const row=(k,v,c)=>'<div><b>'+k+'</b> '+(c?'<span class="'+c+'">':'')+esc(v)+(c?'</span>':'')+'</div>';
+  let h=row('Size',size(d.size)+' ('+d.sectors+' sectors)');
+  if(d.trailing)h+=row('','last '+d.trailing+' bytes ignored','warn');
+  h+=row('Format',d.format||'unknown');if(d.detail)h+=row('',d.detail);if(d.label)h+=row('Label',d.label);
+  h+=row('Layout',d.layout,d.layoutState==2?'bad':d.layoutState==1?'':'ok');
+  if(d.hint)h+=row('',d.hint);
+  box.innerHTML=h;}catch(e){box.textContent='Could not read details';}}
 async function refresh(full){try{const s=await get('/api/status');renderStatus(s);if(full||!window._imgs){window._imgs=1;renderImages(await get('/api/images'));}
  $('login').style.display='none';$('app').style.display='';}catch(e){}}
 refresh(true);setInterval(()=>{if(!busy)refresh(false);},2000);setInterval(()=>{if(!busy)refresh(true);},15000);

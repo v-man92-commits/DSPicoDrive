@@ -25,6 +25,16 @@ bool webBridge_image(int i, WebImageInfo& o)
     o.mounted = gImgs[i].name == gMounted; o.isCue = gImgs[i].cue; o.isDisc = gImgs[i].disc;
     return true;
 }
+bool webBridge_detail(const char* name, WebImageDetail& d)
+{
+    int i = -1; for (size_t k = 0; k < gImgs.size(); k++) if (gImgs[k].name == name) i = (int)k;
+    if (i < 0 || gSd) return false;
+    d.name = gImgs[i].name.c_str(); d.size = gImgs[i].size; d.sectors = (u32)(d.size / 512); d.trailingBytes = 0;
+    d.format = gImgs[i].kind.c_str(); d.detail = gImgs[i].cue ? "3 tracks, CD-Text" : ""; d.label = gImgs[i].disc ? "LABEL \"x\"" : "";
+    snprintf(d.layout, sizeof d.layout, "contiguous"); d.layoutState = 0;
+    snprintf(d.hint, sizeof d.hint, "Mounts as a CD drive"); d.mounted = gImgs[i].name == gMounted;
+    return true;
+}
 void webBridge_status(WebStatus& s)
 {
     s.mounted = !gMounted.empty() || gSd; s.sdShared = gSd; s.readOnly = gRo; s.cd = gCd;

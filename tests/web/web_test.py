@@ -65,6 +65,12 @@ s = json.loads(body)
 check(st == 200 and s["mounted"] is False and s["fs"] == "exFAT", "status JSON")
 st, _, body = req("GET", "/api/images", cookie)
 imgs = json.loads(body)
+import urllib.parse
+st, _, body = req("GET", "/api/info?name=" + urllib.parse.quote('Disney "<b>" & co.cue'), cookie)
+d = json.loads(body)
+check(st == 200 and d["ok"] and d["format"] == "BIN/CUE" and d["detail"] == "3 tracks, CD-Text" and d["layout"] == "contiguous" and d["sectors"] > 0, "image details")
+check(json.loads(req("GET", "/api/info?name=nope.img", cookie)[2])["ok"] is False, "details of a missing image")
+check(req("GET", "/api/info?name=x")[0] == 401, "details need the PIN")
 check(len(imgs) == 3 and imgs[2]["name"] == 'Disney "<b>" & co.cue' and imgs[2]["cue"] is True, "images JSON with tricky name")
 check(imgs[1]["disc"] is True and imgs[0]["kind"].startswith("FATX"), "image kinds")
 

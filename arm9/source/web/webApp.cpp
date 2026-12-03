@@ -180,6 +180,34 @@ namespace
         sendJson(out);
     }
 
+    void handleInfo(const WebRequest& req, const WebResponder& out)
+    {
+        char name[160];
+        http_query_get(req.line.query, "name", name, sizeof(name));
+        WebImageDetail d;
+        if (!webBridge_detail(name, d))
+        {
+            sendResult(out, false, "No such image");
+            return;
+        }
+        outReset();
+        outf("{\"ok\":true,\"name\":");
+        outJsonString(d.name);
+        outf(",\"size\":%llu,\"sectors\":%lu,\"trailing\":%lu,\"format\":", (unsigned long long)d.size,
+             (unsigned long)d.sectors, (unsigned long)d.trailingBytes);
+        outJsonString(d.format);
+        outf(",\"detail\":");
+        outJsonString(d.detail);
+        outf(",\"label\":");
+        outJsonString(d.label);
+        outf(",\"layout\":");
+        outJsonString(d.layout);
+        outf(",\"layoutState\":%d,\"hint\":", d.layoutState);
+        outJsonString(d.hint);
+        outf(",\"mounted\":%s}", d.mounted ? "true" : "false");
+        sendJson(out);
+    }
+
     void handleAction(const WebRequest& req, const WebResponder& out)
     {
         const char* path = req.line.path;
@@ -259,6 +287,8 @@ namespace
             handleStatus(out);
         else if (isGet && strcmp(path, "/api/images") == 0)
             handleImages(out);
+        else if (isGet && strcmp(path, "/api/info") == 0)
+            handleInfo(req, out);
         else if (isPost)
             handleAction(req, out);
         else

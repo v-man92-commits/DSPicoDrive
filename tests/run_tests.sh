@@ -82,6 +82,10 @@ echo "== cue_test (BIN/CUE: cue sheets and disc layout)"
 g++ $FLAGS -I"$T/stub" -I"$SRC/common" -I"$SRC/arm9/source" "$SRC/arm9/source/CueSheet.cpp" "$T/cue_test.cpp" -o cue_test
 ./cue_test "$T/data"
 
+echo "== cuerepair_test (renamed BIN/CUE sets)"
+g++ $FLAGS "$SRC/arm9/source/cueRepair.cpp" "$T/cuerepair_test.cpp" -o cuerepair_test
+./cuerepair_test
+
 echo "== cueimage_test (BIN/CUE files on the card)"
 g++ $FLAGS -I"$T/stub" -I"$SRC/common" -I"$SRC/arm9/source" "$SRC/arm9/source/cueImage.cpp" "$SRC/arm9/source/CueSheet.cpp" "$T/cueimage_test.cpp" -o cueimage_test
 ./cueimage_test "$T/data" cuedir
