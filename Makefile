@@ -1,9 +1,9 @@
-# DSPicoDrive v0.1 (BlocksDS build): USB disk images + phone/web control.
+# DSPicoDrive v0.2 (BlocksDS build): USB disk images + phone/web control.
 BLOCKSDS	?= /opt/wonderful/thirdparty/blocksds/core
 export BLOCKSDS
 
 NAME		:= DSPicoDrive
-GAME_TITLE	:= DSPicoDrive v0.1
+GAME_TITLE	:= DSPicoDrive v0.2
 GAME_SUBTITLE	:= USB images + phone control
 GAME_AUTHOR	:= DSpico
 GAME_ICON	:= icon.bmp

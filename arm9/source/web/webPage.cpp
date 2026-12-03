@@ -27,7 +27,7 @@ input,select{font:inherit;padding:8px;border-radius:8px;border:1px solid #3a424a
 .img:first-child{border-top:0}
 #toast{position:fixed;left:12px;right:12px;bottom:12px;max-width:696px;margin:0 auto;padding:12px;border-radius:10px;background:#2a3038;display:none}
 </style></head><body>
-<header><h1>DSPicoDrive <small>v0.1</small></h1></header>
+<header><h1>DSPicoDrive <small>v0.2</small></h1></header>
 <main>
 <div id="login" class="card" style="display:none">
   <p>Enter the PIN shown on the DS top screen.</p>
@@ -98,11 +98,14 @@ function renderImages(list){let h='';const locked=st&&(st.mounted||st.sdShared);
    h+='<button '+(locked?'disabled':'')+' onclick="mount(\''+n+'\',\'ro\')">Read-only disk</button>';
    if(!e.disc)h+='<button '+(locked?'disabled':'')+' onclick="mount(\''+n+'\',\'cd\')">As CD/DVD</button>';}
   h+='<button class="danger" '+(locked?'disabled':'')+' onclick="del(\''+n+'\')">Delete</button>';
-  h+='<button onclick="info(this,\''+n+'\')">Details</button></div><div class="details dim" style="display:none"></div></div>';}
- $('images').innerHTML=h;}
-async function info(btn,name){const box=btn.parentNode.nextSibling;
- if(box.style.display!=='none'){box.style.display='none';return;}
- box.style.display='';box.textContent='Reading the image...';
+  h+='<button data-name="'+esc(e.name)+'" onclick="info(this,\''+n+'\')">Details</button></div><div class="details dim" style="display:none"></div></div>';}
+ $('images').innerHTML=h;
+ for(const b of $('images').querySelectorAll('button[data-name]'))if(openInfo.has(b.dataset.name))loadInfo(b.parentNode.nextSibling,b.dataset.name);}
+const openInfo=new Set();
+function info(btn,name){const box=btn.parentNode.nextSibling;
+ if(box.style.display!=='none'){box.style.display='none';openInfo.delete(name);return;}
+ openInfo.add(name);loadInfo(box,name);}
+async function loadInfo(box,name){box.style.display='';if(!box.innerHTML)box.textContent='Reading the image...';
  try{const d=await get('/api/info?name='+encodeURIComponent(name));if(!d.ok){box.textContent=d.msg||'Not found';return;}
   const row=(k,v,c)=>'<div><b>'+k+'</b> '+(c?'<span class="'+c+'">':'')+esc(v)+(c?'</span>':'')+'</div>';
   let h=row('Size',size(d.size)+' ('+d.sectors+' sectors)');
@@ -110,7 +113,7 @@ async function info(btn,name){const box=btn.parentNode.nextSibling;
   h+=row('Format',d.format||'unknown');if(d.detail)h+=row('',d.detail);if(d.label)h+=row('Label',d.label);
   h+=row('Layout',d.layout,d.layoutState==2?'bad':d.layoutState==1?'':'ok');
   if(d.hint)h+=row('',d.hint);
-  box.innerHTML=h;}catch(e){box.textContent='Could not read details';}}
+  box.innerHTML=h;}catch(e){box.textContent='Could not read details ('+(e&&e.message||e)+')';}}
 async function refresh(full){try{const s=await get('/api/status');renderStatus(s);if(full||!window._imgs){window._imgs=1;renderImages(await get('/api/images'));}
  $('login').style.display='none';$('app').style.display='';}catch(e){}}
 refresh(true);setInterval(()=>{if(!busy)refresh(false);},2000);setInterval(()=>{if(!busy)refresh(true);},15000);

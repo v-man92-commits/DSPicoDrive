@@ -1,4 +1,4 @@
-# DSPicoDrive v0.1
+# DSPicoDrive v0.2
 
 > [!WARNING]
 > **Beta software: use at your own risk.** DSPicoDrive is early, experimental
@@ -23,6 +23,17 @@ control it from a phone over WiFi, even with the lid closed.
 
 Images go in `sd:/images/`. Output: `DSPicoDrive.nds` (DSi-enhanced; WPA2 needs
 DSi mode).
+
+## What's new in v0.2
+
+- Web UI: a **Details** button per image shows the same as the DS top screen
+  (format, detail, label/ID, layout on the SD card, sectors, how it mounts).
+- Renamed BIN/CUE sets are repaired automatically: if the .cue still names
+  the old .bin/.cdt files, it is rewritten to point at the renamed ones.
+- Pressing Enter in the PIN box signs in.
+- Messages caused by a web action close themselves after 3 seconds.
+- No false "Something is stuck" screen while creating large images.
+- More format detail: FATX/XTAF volume ID, exFAT and NTFS cluster sizes.
 
 ## Building
 

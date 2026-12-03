@@ -2069,15 +2069,19 @@ bool webBridge_detail(const char* name, WebImageDetail& out)
     if (idx < 0)
         return false;
     Entry& e = sEntries[idx];
-    analyzeEntry(e);
+    bool mounted = isMountedEntry(idx);
+    // Like the DS: never read an image while the PC/Xbox owns it (it may be
+    // writing to it); show what was read before it was mounted.
+    if (!mounted)
+        analyzeEntry(e);
     out.name = e.name;
     out.size = e.size;
     out.sectors = (u32)(e.size / MOUNT_SECTOR_SIZE);
     out.trailingBytes = (u32)(e.size % MOUNT_SECTOR_SIZE);
-    out.format = e.infoValid ? e.format.name : "";
+    out.format = e.infoValid ? e.format.name : "(read after unmounting)";
     out.detail = e.infoValid ? e.format.detail : "";
     out.label = e.infoValid ? e.format.label : "";
-    out.mounted = isMountedEntry(idx);
+    out.mounted = mounted;
     out.layoutState = 0;
     if (!e.layoutValid)
         snprintf(out.layout, sizeof(out.layout), "unknown");

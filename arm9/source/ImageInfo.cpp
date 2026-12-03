@@ -73,13 +73,24 @@ static bool detectVolume(const u8* s, ImageFormat& out, const char* prefix)
     if (!memcmp(s + 3, "EXFAT   ", 8))
     {
         sprintf(name, "%sexFAT", prefix);
-        setFormat(out, name);
+        char detail[30];
+        u32 shift = (u32)s[0x6C] + s[0x6D];
+        if (shift >= 9 && shift <= 25)
+            sizeString(detail, 1u << shift);
+        else
+            detail[0] = 0;
+        setFormat(out, name, detail);
         return true;
     }
     if (!memcmp(s + 3, "NTFS    ", 8))
     {
         sprintf(name, "%sNTFS", prefix);
-        setFormat(out, name);
+        char detail[30];
+        u32 spc = s[0x0D];
+        if (spc > 0x80)
+            spc = 1u << (256 - spc);    // stored as -log2 for big clusters
+        sizeString(detail, rd16(s + 0x0B) * spc);
+        setFormat(out, name, detail);
         return true;
     }
     if (s[0x1FE] != 0x55 || s[0x1FF] != 0xAA)
@@ -138,6 +149,7 @@ bool imageInfo_detect(const char* path, u32 fileSize, ImageFormat& out)
             char detail[30];
             sizeString(detail, rd32(sBuf + 8) * 512);
             setFormat(out, "FATX (Xbox memory unit)", detail);
+            snprintf(out.label, sizeof(out.label), "ID %08lX", (unsigned long)rd32(sBuf + 4));
             break;
         }
         // Xbox 360: big-endian FATX ("XTAF")
@@ -146,6 +158,7 @@ bool imageInfo_detect(const char* path, u32 fileSize, ImageFormat& out)
             char detail[30];
             sizeString(detail, rd32be(sBuf + 8) * 512);
             setFormat(out, "XTAF (Xbox 360 FATX)", detail);
+            snprintf(out.label, sizeof(out.label), "ID %08lX", (unsigned long)rd32be(sBuf + 4));
             break;
         }
 
@@ -212,7 +225,7 @@ bool imageInfo_detect(const char* path, u32 fileSize, ImageFormat& out)
             {
                 if (firstType == 0xEE)
                 {
-                    setFormat(out, "GPT disk");
+                    setFormat(out, "GPT disk", "Partitioned (GUID table)");
                     break;
                 }
                 char name[30];
@@ -243,7 +256,7 @@ bool imageInfo_detect(const char* path, u32 fileSize, ImageFormat& out)
         // Original Xbox hard disk layout: FATX partitions at fixed offsets
         if (readAt(f, 0x80000, fileSize, sBuf, 512) && !memcmp(sBuf, "FATX", 4))
         {
-            setFormat(out, "Xbox HDD (FATX partitions)");
+            setFormat(out, "Xbox HDD (FATX partitions)", "Original Xbox layout");
             break;
         }
 
