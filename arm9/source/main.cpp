@@ -567,6 +567,31 @@ static void detectEntryFormat(Entry& e)
     watchdogKick();
 }
 
+static bool startsWith(const char* s, const char* prefix)
+{
+    return strncmp(s, prefix, strlen(prefix)) == 0;
+}
+
+/// The list colour of an image, by type (as in VitaDrive).
+static UiColor typeColor(const Entry& e)
+{
+    if (!e.infoValid)
+        return UI_WHITE;
+    const char* n = e.format.name;
+    static const struct { const char* prefix; UiColor color; } colors[] = {
+        { "ISO9660", UI_YELLOW }, { "UDF", UI_T_TAN }, { "XISO", UI_T_LIME },
+        { "Audio CD", UI_T_PINK }, { "Mixed-mode CD", UI_T_ORANGE }, { "Data CD", UI_YELLOW },
+        { "FAT12", UI_T_GREYBLUE }, { "FAT16", UI_WHITE }, { "FAT32", UI_T_LIGHTBLUE },
+        { "exFAT", UI_T_BLUE }, { "NTFS", UI_T_LAVENDER },
+        { "FATX", UI_GREEN }, { "Xbox HDD", UI_T_TEAL }, { "XTAF", UI_T_LIME },
+        { "MBR", UI_T_SALMON }, { "GPT", UI_CYAN }, { "Partitioned", UI_CYAN }, { "Blank", UI_GREY },
+    };
+    for (const auto& c : colors)
+        if (startsWith(n, c.prefix))
+            return c.color;
+    return UI_RED;   // unknown, unreadable, a BIN/CUE that can't be used
+}
+
 static void analyzeEntry(Entry& e)
 {
     char path[NAME_LEN + 16];
@@ -1259,7 +1284,7 @@ static void drawTop()
         }
         else
         {
-            ui_line(UI_TOP, 7, UI_WHITE, " Format %.24s", e.format.name);
+            ui_line(UI_TOP, 7, typeColor(e), " Format %.24s", e.format.name);
             if (e.format.detail[0])
                 ui_line(UI_TOP, 8, UI_GREY, "        %.24s", e.format.detail);
             if (e.format.label[0])
@@ -1378,7 +1403,11 @@ static void drawBrowse()
         ui_formatSize(size, e.size);
         bool sel = idx == sCursor;
         bool mnt = isMountedEntry(idx);
-        UiColor color = mnt ? UI_GREEN : (sel ? UI_YELLOW : UI_WHITE);
+        // each image type its own colour, as in VitaDrive (the format is read
+        // the first time an entry is shown; never while it's mounted)
+        if (!mnt && !sMountedSd)
+            detectEntryFormat(sEntries[idx]);
+        UiColor color = typeColor(e);
         ui_line(UI_BOTTOM, LIST_FIRST_ROW + row, color, "%c%c%-23.23s %6s",
             sel ? '>' : ' ', mnt ? '*' : ' ', e.name, size);
     }

@@ -22,17 +22,31 @@ static Line sShown[2][UI_ROWS];
 // same way without printf (which takes stdio locks and so can't run in an
 // interrupt handler).
 static s32 sCharBase[2] = { -1, -1 };
-static u16 sPalBits[2][6];
-static bool sPalKnown[2][6];
+static u16 sPalBits[2][UI_COLOR_COUNT];
+static bool sPalKnown[2][UI_COLOR_COUNT];
 
-static const char* const sColorCodes[] =
+// The console has 16 palettes, one text colour each, picked with ANSI codes:
+// 30-37 ";0" are palettes 0-7, ";1" palettes 8-15. Each UiColor uses its own
+// palette, and ui_init() sets the colours (VitaDrive's, so both look alike).
+struct ColorDef { const char* code; u8 palette; u8 r, g, b; };
+static const ColorDef sColors[UI_COLOR_COUNT] =
 {
-    "\x1b[37;1m", // white
-    "\x1b[37;0m", // grey
-    "\x1b[32;1m", // green
-    "\x1b[33;1m", // yellow
-    "\x1b[31;1m", // red
-    "\x1b[36;1m"  // cyan
+    { "\x1b[37;1m", 15, 0xFF, 0xFF, 0xFF }, // white (FAT16)
+    { "\x1b[37;0m",  7, 0xC0, 0xC0, 0xC0 }, // grey (blank)
+    { "\x1b[32;1m", 10, 0x60, 0xD0, 0x60 }, // green (FATX)
+    { "\x1b[33;1m", 11, 0xF0, 0xD0, 0x40 }, // yellow (ISO, data CD)
+    { "\x1b[31;1m",  9, 0xE8, 0x48, 0x48 }, // red (unknown, broken)
+    { "\x1b[36;1m", 14, 0x60, 0xF0, 0xE8 }, // cyan (GPT)
+    { "\x1b[30;0m",  0, 0x98, 0xE0, 0xFF }, // light blue: FAT32
+    { "\x1b[31;0m",  1, 0xD8, 0xB0, 0x70 }, // tan: UDF
+    { "\x1b[32;0m",  2, 0xB8, 0xF0, 0x60 }, // lime: Xbox game disc, XTAF
+    { "\x1b[33;0m",  3, 0xFF, 0x78, 0xC8 }, // pink: audio CD
+    { "\x1b[34;0m",  4, 0xFF, 0x88, 0x40 }, // orange: mixed-mode CD
+    { "\x1b[35;0m",  5, 0xFF, 0x98, 0x88 }, // salmon: MBR partitioned
+    { "\x1b[36;0m",  6, 0xC8, 0xD0, 0xE8 }, // grey-blue: FAT12
+    { "\x1b[30;1m",  8, 0x38, 0xC8, 0xA0 }, // teal: Xbox HDD
+    { "\x1b[34;1m", 12, 0x58, 0xA8, 0xFF }, // blue: exFAT
+    { "\x1b[35;1m", 13, 0xB8, 0x98, 0xFF }, // lavender: NTFS
 };
 
 void ui_init()
@@ -43,6 +57,13 @@ void ui_init()
     vramSetBankC(VRAM_C_SUB_BG);
     consoleInit(&sConsoles[UI_TOP], 0, BgType_Text4bpp, BgSize_T_256x256, 31, 0, true, true);
     consoleInit(&sConsoles[UI_BOTTOM], 0, BgType_Text4bpp, BgSize_T_256x256, 31, 0, false, true);
+    for (int i = 0; i < UI_COLOR_COUNT; i++)
+    {
+        const ColorDef& c = sColors[i];
+        u16 rgb = RGB15(c.r >> 3, c.g >> 3, c.b >> 3);
+        BG_PALETTE[c.palette * 16 + 15] = rgb;
+        BG_PALETTE_SUB[c.palette * 16 + 15] = rgb;
+    }
     for (int s = 0; s < 2; s++)
     {
         ui_clear((UiScreen)s);
@@ -102,7 +123,7 @@ void ui_flush()
             }
             // Writing exactly 32 columns never scrolls: the console only
             // wraps when a further character is printed.
-            printf("\x1b[%d;0H%s%s", r, sColorCodes[want.color], want.text);
+            printf("\x1b[%d;0H%s%s", r, sColors[want.color].code, want.text);
             have = want;
             // stdout may be buffered: make sure the text is in the map
             // before learning how the console encodes it

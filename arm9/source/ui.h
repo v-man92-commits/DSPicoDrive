@@ -11,7 +11,19 @@ enum UiColor
     UI_GREEN,
     UI_YELLOW,
     UI_RED,
-    UI_CYAN
+    UI_CYAN,
+    // image types in the list (colours as in VitaDrive; see ui.cpp)
+    UI_T_LIGHTBLUE,   // FAT32
+    UI_T_TAN,         // UDF
+    UI_T_LIME,        // Xbox game disc, XTAF
+    UI_T_PINK,        // audio CD
+    UI_T_ORANGE,      // mixed-mode CD
+    UI_T_SALMON,      // MBR partitioned
+    UI_T_GREYBLUE,    // FAT12
+    UI_T_TEAL,        // Xbox HDD
+    UI_T_BLUE,        // exFAT
+    UI_T_LAVENDER,    // NTFS
+    UI_COLOR_COUNT
 };
 
 enum UiScreen
